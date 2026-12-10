@@ -45,10 +45,10 @@ static bool microphone_inference_start(uint32_t n_samples);
 static int microphone_audio_signal_get_data(size_t offset, size_t length, float *out_ptr);
 static void microphone_inference_end();
 
-#define APPLIANCE_THRESHOLD 0.7
-#define DOORBELL_THRESHOLD 0.7
-#define DOORKNOCK_THRESHOLD 0.7
-#define SMOKE_ALARM_THRESHOLD 0.7
+#define APPLIANCE_THRESHOLD 0.95
+#define DOORBELL_THRESHOLD 0.85
+#define DOORKNOCK_THRESHOLD 0.9
+#define SMOKE_ALARM_THRESHOLD 0.65
 
 enum class CLASSES {
   NONE = 0,
@@ -62,7 +62,7 @@ enum class CLASSES {
 static const uint32_t PDM_CHUNK_SAMPLES = 1024;
 static const uint32_t AUDIO_WINDOW_SAMPLES = EI_CLASSIFIER_SLICE_SIZE;
 static const uint32_t AUDIO_RING_CAPACITY =
-  AUDIO_WINDOW_SAMPLES + PDM_CHUNK_SAMPLES;
+AUDIO_WINDOW_SAMPLES + PDM_CHUNK_SAMPLES;
 static int16_t audio_ring[AUDIO_RING_CAPACITY];
 static uint32_t signal_window_start = 0;
 
@@ -149,33 +149,41 @@ void loop() {
 
   uint32_t now = millis();
   for (size_t ix = 0; ix < EI_CLASSIFIER_LABEL_COUNT; ix++) {
-    ei_printf("    %s: ", result.classification[ix].label);
-    ei_printf_float(result.classification[ix].value);
-    ei_printf("\n");
-
     if (strcmp(result.classification[ix].label, "appliance") == 0) {
       if (result.classification[ix].value > APPLIANCE_THRESHOLD && (last_class != CLASSES::APPLIANCE || now - last_prediction > PREDICTION_TIMEOUT)) {
         ei_printf("Identified appliance!\n");
+        ei_printf_float(result.classification[ix].value);
+        ei_printf("\n");
         last_class = CLASSES::APPLIANCE;
         last_prediction = now;
+        setColor(GREEN);
       }
     } else if (strcmp(result.classification[ix].label, "door") == 0) {
       if (result.classification[ix].value > DOORBELL_THRESHOLD && (last_class != CLASSES::DOORBELL || now - last_prediction > PREDICTION_TIMEOUT)) {
         ei_printf("Identified doorbell!\n");
+        ei_printf_float(result.classification[ix].value);
+        ei_printf("\n");
         last_class = CLASSES::DOORBELL;
         last_prediction = now;
+        setColor(BLUE);
       }
     } else if (strcmp(result.classification[ix].label, "door_knock") == 0) {
       if (result.classification[ix].value > DOORKNOCK_THRESHOLD && (last_class != CLASSES::DOORKNOCK || now - last_prediction > PREDICTION_TIMEOUT)) {
         ei_printf("Identified door knock!\n");
+        ei_printf_float(result.classification[ix].value);
+        ei_printf("\n");
         last_class = CLASSES::DOORKNOCK;
         last_prediction = now;
+        setColor(BLUE);
       }
     } else if (strcmp(result.classification[ix].label, "smoke_alarm") == 0) {
       if (result.classification[ix].value > SMOKE_ALARM_THRESHOLD && (last_class != CLASSES::SMOKE_ALARM || now - last_prediction > PREDICTION_TIMEOUT)) {
         ei_printf("Identified smoke alarm!\n");
         last_class = CLASSES::SMOKE_ALARM;
+        ei_printf_float(result.classification[ix].value);
+        ei_printf("\n");
         last_prediction = now;
+        setColor(RED);
       }
     }
   }
