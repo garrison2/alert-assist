@@ -13,13 +13,13 @@
 #define GREEN HIGH, LOW, HIGH
 #define BLUE HIGH, HIGH, LOW
 
-void setup_leds() {
+inline void setup_leds() {
   pinMode(RED_PIN, OUTPUT);
   pinMode(GREEN_PIN, OUTPUT);
   pinMode(BLUE_PIN, OUTPUT);
 }
 
-void setColor(int redValue, int greenValue,  int blueValue) {
+inline void setColor(int redValue, int greenValue,  int blueValue) {
     digitalWrite(RED_PIN, redValue);
     digitalWrite(GREEN_PIN, greenValue);
     digitalWrite(BLUE_PIN, blueValue);
