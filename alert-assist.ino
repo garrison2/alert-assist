@@ -35,7 +35,7 @@ struct AlertState {
 static const ClassRule CLASS_RULES[] = {
   {"smoke_alarm", 0.65f, AlertId::SMOKE_ALARM},
   {"door",        0.85f, AlertId::DOORBELL},
-  {"door_knock",  0.90f, AlertId::DOORBELL},
+  {"door_knock",  0.98f, AlertId::DOORBELL},
   {"appliance",   0.95f, AlertId::APPLIANCE},
 };
 
@@ -48,9 +48,9 @@ static const AlertId PRIORITY_ORDER[] = {
 // Blink in 500 ms on/off cycles for 30 seconds after the solid phase.
 // Adjust timing and color independently for each alert group here.
 static const AlertConfig ALERT_CONFIGS[] = {
-  {AlertId::SMOKE_ALARM,    0,    250,    500,    30000,    RED},
-  {AlertId::DOORBELL,       0,    500,    1000,   30000,    BLUE},
-  {AlertId::APPLIANCE,      0,    500,    1000,   30000,    GREEN},
+  {AlertId::SMOKE_ALARM,    0,    250,    500,    3000,    RED},
+  {AlertId::DOORBELL,       0,    500,    1000,   3000,    BLUE},
+  {AlertId::APPLIANCE,      0,    500,    1000,   3000,    GREEN},
 };
 
 static AlertState alert_states[(size_t)AlertId::COUNT] = {};
@@ -83,6 +83,12 @@ static void update_alerts(uint32_t now) {
   for (size_t i = 0; i < Inference::classification_count(); ++i) {
     const char *label = Inference::classification_label(i);
     const float value = Inference::classification_value(i);
+    Serial.print("Alert detected: ");
+    Serial.print(label);
+    Serial.print(" (confidence ");
+    Serial.print(value);
+    Serial.println(")");
+
     for (size_t rule = 0; rule < sizeof(CLASS_RULES) / sizeof(CLASS_RULES[0]); ++rule) {
       if (strcmp(label, CLASS_RULES[rule].label) == 0 && value >= CLASS_RULES[rule].threshold) {
         const size_t alert_index = (size_t)CLASS_RULES[rule].alert;

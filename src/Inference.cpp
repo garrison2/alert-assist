@@ -1,5 +1,6 @@
 #define EIDSP_QUANTIZE_FILTERBANK 0
-#define EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW 3
+// 2 slices of a 1000 ms window = a new inference every 500 ms (8000 samples per slice).
+#define EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW 2
 #include <alert-assist_inferencing.h>
 #include <PDM.h>
 #include <mbed.h>
@@ -9,16 +10,16 @@
 
 namespace Inference {
 
-static volatile bool ring_window_ready = false;
 static const uint32_t PDM_CHUNK_SAMPLES = 1024;
 static const uint32_t AUDIO_WINDOW_SAMPLES = EI_CLASSIFIER_SLICE_SIZE;
-static const uint32_t AUDIO_RING_CAPACITY = AUDIO_WINDOW_SAMPLES + PDM_CHUNK_SAMPLES;
+// Room for the slice being classified plus a full slice (and a PDM chunk) arriving meanwhile.
+static const uint32_t AUDIO_RING_CAPACITY = 2 * AUDIO_WINDOW_SAMPLES + PDM_CHUNK_SAMPLES;
 static int16_t audio_ring[AUDIO_RING_CAPACITY];
 static uint32_t signal_window_start = 0;
 static volatile uint32_t ring_write_index = 0;
-static volatile uint32_t ring_read_index = 0;
+// Start of the next unconsumed slice; slices are consumed back to back.
+static uint32_t ring_read_index = 0;
 static volatile bool ring_write_in_progress = false;
-static bool have_inference_index = false;
 static volatile bool record_ready = false;
 static int16_t sampleBuffer[2048];
 static bool debug_nn = false;
@@ -45,7 +46,6 @@ static void pdm_data_ready_inference_callback(void) {
   ring_write_index = new_write_index;
   __DMB();
   ring_write_in_progress = false;
-  if (new_write_index >= AUDIO_WINDOW_SAMPLES) ring_window_ready = true;
 }
 
 static int microphone_audio_signal_get_data(size_t offset, size_t length, float *out_ptr) {
@@ -73,9 +73,7 @@ static int microphone_audio_signal_get_data(size_t offset, size_t length, float 
 bool microphone_inference_start() {
   ring_write_index = 0;
   ring_read_index = 0;
-  ring_window_ready = false;
   ring_write_in_progress = false;
-  have_inference_index = false;
 
   ei_printf("Inferencing settings:\n");
   ei_printf("\tInterval: ");
@@ -102,20 +100,22 @@ void microphone_inference_end() {
 }
 
 bool process() {
-  if (!ring_window_ready) return false;
   __DMB();
   uint32_t write_index = ring_write_index;
-  if (have_inference_index && write_index == ring_read_index) return false;
+  uint32_t backlog = write_index - ring_read_index;
+  // run_classifier_continuous needs consecutive, non-overlapping slices: wait for a full one.
+  if (backlog < AUDIO_WINDOW_SAMPLES) return false;
 
-  signal_window_start = write_index - AUDIO_WINDOW_SAMPLES;
-  uint32_t dropped = 0;
-  if (have_inference_index) {
-    uint32_t samples_since_last = write_index - ring_read_index;
-    if (samples_since_last > AUDIO_WINDOW_SAMPLES) dropped = samples_since_last - AUDIO_WINDOW_SAMPLES;
+  // If we've fallen so far behind that unread audio is about to be overwritten,
+  // skip ahead to the newest full slice and report the gap.
+  if (backlog > AUDIO_RING_CAPACITY - PDM_CHUNK_SAMPLES) {
+    uint32_t new_read_index = write_index - AUDIO_WINDOW_SAMPLES;
+    ei_printf("Data dropped: %lu samples\n", (unsigned long)(new_read_index - ring_read_index));
+    ring_read_index = new_read_index;
   }
-  ring_read_index = write_index;
-  have_inference_index = true;
-  if (dropped != 0) ei_printf("Data dropped: %lu samples\n", (unsigned long)dropped);
+
+  signal_window_start = ring_read_index;
+  ring_read_index += AUDIO_WINDOW_SAMPLES;
 
   signal_t signal;
   signal.total_length = AUDIO_WINDOW_SAMPLES;
